@@ -1,0 +1,13 @@
+<Project>
+
+	<PropertyGroup>
+		<ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+		<CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageVersion Include="Npgsql" Version="11.0.0" />
+		<PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
+	</ItemGroup>
+
+</Project>
