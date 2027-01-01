@@ -208,9 +208,10 @@ dotnet build Xtate.Repository.Server.sln
 dotnet test Xtate.Repository.Server.sln
 ```
 
-The tests need a PostgreSQL: `XTXDB_REPOSITORY_MIGRATOR` holds the connection string of a user that may create a schema,
-`XTXDB_REPOSITORY_RUNTIME` that of a restricted one; without them `XTXDB_IDENTITY_MIGRATOR` and `XTXDB_IDENTITY_RUNTIME` are used. Each test makes a schema `xe_<random>` and drops it. Without either pair the tests of the
-database are inconclusive, which is not a pass.
+The tests need an installed PostgreSQL (`winget install PostgreSQL.PostgreSQL.19`) and nothing else: no service, database, role or variable.
+`TestPostgres` finds its programs in `PATH` or in the usual directories and starts a server for the run, with its data in the temporary
+files; the end of the run removes it, and the next run what a killed one left. Each test has a schema `xe_<random>`. Without an
+installed PostgreSQL the tests of the database are inconclusive, which is not a pass.
 
 | Path | Description |
 | --- | --- |

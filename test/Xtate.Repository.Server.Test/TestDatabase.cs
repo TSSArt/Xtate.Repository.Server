@@ -19,28 +19,23 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Npgsql;
 
 namespace Xtate.Repository.Server.Test;
 
 /// <summary>
-///     A schema of its own, <c>xe_&lt;random&gt;</c>, in a provisioned database. The connection strings of a user
-///     that may create a schema and of a restricted one are read from <c>XTXDB_REPOSITORY_MIGRATOR</c> and
-///     <c>XTXDB_REPOSITORY_RUNTIME</c> or from <c>XTXDB_IDENTITY_MIGRATOR</c> and <c>XTXDB_IDENTITY_RUNTIME</c>; from
-///     the user or the process environment. Without a pair the test is inconclusive: the SQL needs a real server. The
-///     schema is dropped on disposal, so tests run in parallel and leave nothing behind.
+///     A schema of its own, <c>xe_&lt;random&gt;</c>, in the database of <see cref="TestPostgres" />.
 /// </summary>
 internal sealed class TestDatabase : IAsyncDisposable
 {
 	private readonly string _migrator;
 
-	private TestDatabase(string migrator, string runtime)
+	private TestDatabase(TestPostgres server)
 	{
-		_migrator = migrator;
-		Migrator = DataSource(migrator);
-		Runtime = DataSource(runtime);
-		RuntimeRole = new NpgsqlConnectionStringBuilder(runtime).Username!;
+		_migrator = server.Migrator;
+		Migrator = DataSource(server.Migrator);
+		Runtime = DataSource(server.Runtime);
+		RuntimeRole = server.RuntimeRole;
 	}
 
 	public string Schema { get; } = "xe_" + Guid.NewGuid().ToString("N")[..12];
@@ -56,7 +51,6 @@ internal sealed class TestDatabase : IAsyncDisposable
 
 	public async ValueTask DisposeAsync()
 	{
-		await Execute($"drop schema if exists {Schema} cascade");
 		await Runtime.DisposeAsync();
 		await Migrator.DisposeAsync();
 	}
@@ -66,15 +60,7 @@ internal sealed class TestDatabase : IAsyncDisposable
 	/// <param name="isMigrated">Whether the schema has the tables; otherwise it does not exist.</param>
 	public static async Task<TestDatabase> Create(bool isMigrated = true)
 	{
-		var migrator = Variable("MIGRATOR");
-		var runtime = Variable("RUNTIME");
-
-		if (string.IsNullOrEmpty(migrator) || string.IsNullOrEmpty(runtime))
-		{
-			Assert.Inconclusive("Needs a provisioned database: set XTXDB_REPOSITORY_MIGRATOR and XTXDB_REPOSITORY_RUNTIME to the connection strings of its migrator and runtime roles.");
-		}
-
-		var database = new TestDatabase(migrator, runtime);
+		var database = new TestDatabase(await TestPostgres.Get());
 
 		if (isMigrated)
 		{
@@ -128,12 +114,4 @@ internal sealed class TestDatabase : IAsyncDisposable
 	public NpgsqlDataSource MigratorWith(string searchPath) => NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(_migrator) { SearchPath = searchPath });
 
 	private NpgsqlDataSource DataSource(string connectionString) => NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = Schema });
-
-	private static string? Variable(string role) => Read("XTXDB_REPOSITORY_" + role) ?? Read("XTXDB_IDENTITY_" + role);
-
-	/// <remarks>
-	///     The user environment comes first: a process has the variables of the time when the program that runs the tests,
-	///     such as Visual Studio, was started.
-	/// </remarks>
-	private static string? Read(string name) => Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.User) ?? Environment.GetEnvironmentVariable(name);
 }
