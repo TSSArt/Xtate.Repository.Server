@@ -184,17 +184,18 @@ public class EventsTest
 		await server.A.Claim("root");
 		await server.A.TakeOver(session: "root", EventAt(server.Clock.GetUtcNow() + TimeSpan.FromSeconds(3)));
 
-		// Each advance is short of nothing: the request ends when the clock has passed the time of the event, whenever it started to wait.
+		var waits = server.Clock.NextTimer(HostWork.ReadInterval);
 		var work = server.A.Work(trees: ["root"], waitMs: 10_000);
-		var deadline = Task.Delay(Patience);
 
-		while (!work.IsCompleted && !deadline.IsCompleted)
+		// The server looks once a second and finds nothing until the third one has passed.
+		for (var second = 1; second <= 3; second++)
 		{
-			server.Clock.Advance(HostWork.ReadInterval);
-			await server.A.FindRoot("root");
+			await waits.WaitAsync(Patience);
+			waits = server.Clock.NextTimer(HostWork.ReadInterval);
+			server.Clock.Advance(TimeSpan.FromSeconds(1));
 		}
 
-		Assert.ContainsSingle((await work).DueEvents);
+		Assert.ContainsSingle((await work.WaitAsync(Patience)).DueEvents);
 	}
 
 	[TestMethod]
