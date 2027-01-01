@@ -27,7 +27,10 @@ internal sealed partial class DelayedEvents(NpgsqlDataSource dataSource, ILogger
 	///     Takes over events of the state machine. An event that was taken over before is not taken again, so the call
 	///     may be repeated.
 	/// </summary>
-	public async Task<Refusal?> TakeOver(MachineHost host, string scxmlSessionId, IReadOnlyList<DelayedEventBody> events, CancellationToken token)
+	public async Task<Refusal?> TakeOver(MachineHost host,
+										 string scxmlSessionId,
+										 IReadOnlyList<DelayedEventBody> events,
+										 CancellationToken token)
 	{
 		await using var connection = await dataSource.OpenConnectionAsync(token);
 		await using var transaction = await connection.BeginTransactionAsync(token);
@@ -44,9 +47,10 @@ internal sealed partial class DelayedEvents(NpgsqlDataSource dataSource, ILogger
 		foreach (var delayedEvent in events)
 		{
 			await transaction.Command(
-				@"insert into delayed_event (tenant_id, id, session_id, send_id, fire_on, data) values (@tenant, @id, @session, @send, @fire, @data) on conflict do nothing",
-				(@"tenant", host.TenantKey), (@"id", delayedEvent.Id), (@"session", scxmlSessionId), (@"send", delayedEvent.SendId), (@"fire", delayedEvent.FireOn.ToUniversalTime()),
-				(@"data", delayedEvent.Data)).Execute(token);
+								 sql: @"insert into delayed_event (tenant_id, id, session_id, send_id, fire_on, data) values (@tenant, @id, @session, @send, @fire, @data) on conflict do nothing",
+								 (@"tenant", host.TenantKey), (@"id", delayedEvent.Id), (@"session", scxmlSessionId), (@"send", delayedEvent.SendId), (@"fire", delayedEvent.FireOn.ToUniversalTime()),
+								 (@"data", delayedEvent.Data))
+							 .Execute(token);
 		}
 
 		await transaction.CommitAsync(token);
@@ -59,7 +63,10 @@ internal sealed partial class DelayedEvents(NpgsqlDataSource dataSource, ILogger
 	///     Drops the events the state machine sent with <paramref name="sendId" />, or all of them, when it is registered
 	///     at the host.
 	/// </summary>
-	public async Task Cancel(MachineHost host, string scxmlSessionId, string? sendId, CancellationToken token)
+	public async Task Cancel(MachineHost host,
+							 string scxmlSessionId,
+							 string? sendId,
+							 CancellationToken token)
 	{
 		await using var connection = await dataSource.OpenConnectionAsync(token);
 		await using var transaction = await connection.BeginTransactionAsync(token);
@@ -74,8 +81,9 @@ internal sealed partial class DelayedEvents(NpgsqlDataSource dataSource, ILogger
 		}
 
 		var count = await transaction.Command(
-			@"delete from delayed_event where tenant_id = @tenant and session_id = @session" + (sendId is null ? string.Empty : @" and send_id = @send"),
-			(@"tenant", host.TenantKey), (@"session", scxmlSessionId), (@"send", sendId ?? string.Empty)).Execute(token);
+										 @"delete from delayed_event where tenant_id = @tenant and session_id = @session" + (sendId is null ? string.Empty : @" and send_id = @send"),
+										 (@"tenant", host.TenantKey), (@"session", scxmlSessionId), (@"send", sendId ?? string.Empty))
+									 .Execute(token);
 
 		await transaction.CommitAsync(token);
 		LogCanceled(logger, host.Name, count, scxmlSessionId);
@@ -90,7 +98,8 @@ internal sealed partial class DelayedEvents(NpgsqlDataSource dataSource, ILogger
 		await using var transaction = await connection.BeginTransactionAsync(token);
 
 		var count = await transaction.Command(
-			@"delete from delayed_event where tenant_id = @tenant and id = @id and given_to = @host", (@"tenant", host.TenantKey), (@"id", id), (@"host", host.Name)).Execute(token);
+										 sql: @"delete from delayed_event where tenant_id = @tenant and id = @id and given_to = @host", (@"tenant", host.TenantKey), (@"id", id), (@"host", host.Name))
+									 .Execute(token);
 
 		await transaction.CommitAsync(token);
 
@@ -101,16 +110,28 @@ internal sealed partial class DelayedEvents(NpgsqlDataSource dataSource, ILogger
 	}
 
 	[LoggerMessage(EventId = 36201, Level = LogLevel.Debug, Message = "{Count} delayed events of the state machine {ScxmlSessionId} are taken over from the host {Host}.")]
-	private static partial void LogTakenOver(ILogger logger, int count, string scxmlSessionId, string host);
+	private static partial void LogTakenOver(ILogger logger,
+											 int count,
+											 string scxmlSessionId,
+											 string host);
 
 	[LoggerMessage(EventId = 36202, Level = LogLevel.Warning, Message = "The delayed events of the state machine {ScxmlSessionId} are not taken from the host {Host}: the owner is {Owner}.")]
-	private static partial void LogRefused(ILogger logger, string host, string scxmlSessionId, string? owner);
+	private static partial void LogRefused(ILogger logger,
+										   string host,
+										   string scxmlSessionId,
+										   string? owner);
 
 	[LoggerMessage(EventId = 36203, Level = LogLevel.Information, Message = "The host {Host} cancels events of the state machine {ScxmlSessionId}, which is ignored: the owner is {Owner}.")]
-	private static partial void LogCancelIgnored(ILogger logger, string host, string scxmlSessionId, string? owner);
+	private static partial void LogCancelIgnored(ILogger logger,
+												 string host,
+												 string scxmlSessionId,
+												 string? owner);
 
 	[LoggerMessage(EventId = 36204, Level = LogLevel.Debug, Message = "The host {Host} canceled {Count} delayed events of the state machine {ScxmlSessionId}.")]
-	private static partial void LogCanceled(ILogger logger, string host, int count, string scxmlSessionId);
+	private static partial void LogCanceled(ILogger logger,
+											string host,
+											int count,
+											string scxmlSessionId);
 
 	[LoggerMessage(
 		EventId = 36205, Level = LogLevel.Information,

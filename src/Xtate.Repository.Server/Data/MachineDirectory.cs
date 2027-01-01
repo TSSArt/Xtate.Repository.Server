@@ -24,7 +24,11 @@ namespace Xtate.Repository.Server;
 ///     Knows in which host each state machine is. What a host tells about a tree that is not registered at it is
 ///     ignored: another host has it.
 /// </summary>
-internal sealed partial class MachineDirectory(NpgsqlDataSource dataSource, HostSilence silence, TimeProvider timeProvider, ILogger<MachineDirectory> logger)
+internal sealed partial class MachineDirectory(
+	NpgsqlDataSource dataSource,
+	HostSilence silence,
+	TimeProvider timeProvider,
+	ILogger<MachineDirectory> logger)
 {
 	/// <summary>The host is there: what is registered at it stays its own. Its addresses are those of now.</summary>
 	public async Task Hear(MachineHost host, CancellationToken token)
@@ -55,9 +59,9 @@ internal sealed partial class MachineDirectory(NpgsqlDataSource dataSource, Host
 		await using var connection = await dataSource.OpenConnectionAsync(token);
 		await using var transaction = await connection.BeginTransactionAsync(token);
 
-		await transaction.Command(@"update tree set offered_to = null where tenant_id = @tenant and offered_to = @host", (@"tenant", host.TenantKey), (@"host", host.Name)).Execute(token);
-		await transaction.Command(@"update delayed_event set given_to = null where tenant_id = @tenant and given_to = @host", (@"tenant", host.TenantKey), (@"host", host.Name)).Execute(token);
-		await transaction.Command(@"delete from failed_resume where tenant_id = @tenant and host = @host", (@"tenant", host.TenantKey), (@"host", host.Name)).Execute(token);
+		await transaction.Command(sql: @"update tree set offered_to = null where tenant_id = @tenant and offered_to = @host", (@"tenant", host.TenantKey), (@"host", host.Name)).Execute(token);
+		await transaction.Command(sql: @"update delayed_event set given_to = null where tenant_id = @tenant and given_to = @host", (@"tenant", host.TenantKey), (@"host", host.Name)).Execute(token);
+		await transaction.Command(sql: @"delete from failed_resume where tenant_id = @tenant and host = @host", (@"tenant", host.TenantKey), (@"host", host.Name)).Execute(token);
 
 		await transaction.CommitAsync(token);
 		LogStarted(logger, host.Name, host.TenantId, string.Join(separator: @" ", host.Addresses));
@@ -177,62 +181,71 @@ internal sealed partial class MachineDirectory(NpgsqlDataSource dataSource, Host
 	public Task MachineEnded(MachineHost host, string scxmlSessionId, CancellationToken token) =>
 		Change(
 			host, scxmlSessionId, async (transaction, tree) =>
-							 {
-								 var sql = tree.Root == scxmlSessionId
-									 ? @"delete from tree where tenant_id = @tenant and root_id = @session"
-									 : @"delete from machine where tenant_id = @tenant and session_id = @session";
+								  {
+									  var sql = tree.Root == scxmlSessionId
+										  ? @"delete from tree where tenant_id = @tenant and root_id = @session"
+										  : @"delete from machine where tenant_id = @tenant and session_id = @session";
 
-								 await transaction.Command(sql, (@"tenant", host.TenantKey), (@"session", scxmlSessionId)).Execute(token);
+									  await transaction.Command(sql, (@"tenant", host.TenantKey), (@"session", scxmlSessionId)).Execute(token);
 
-								 return () => LogEnded(logger, host.Name, scxmlSessionId, tree.Root);
-							 }, token);
+									  return () => LogEnded(logger, host.Name, scxmlSessionId, tree.Root);
+								  }, token);
 
 	/// <summary>The tree left the memory of the host.</summary>
 	/// <param name="host">The host.</param>
 	/// <param name="rootScxmlSessionId">The session of the root.</param>
 	/// <param name="idle">It has nothing to do. Otherwise, a host resumes it without an event.</param>
 	/// <param name="token">Cancels the change.</param>
-	public Task TreeSuspended(MachineHost host, string rootScxmlSessionId, bool idle, CancellationToken token) =>
+	public Task TreeSuspended(MachineHost host,
+							  string rootScxmlSessionId,
+							  bool idle,
+							  CancellationToken token) =>
 		Change(
 			host, rootScxmlSessionId, async (transaction, tree) =>
-								 {
-									 var suspended = tree.Suspended(idle, timeProvider.GetUtcNow());
+									  {
+										  var suspended = tree.Suspended(idle, timeProvider.GetUtcNow());
 
-									 await TreeTable.Update(transaction, host.TenantKey, suspended, token);
-									 await TreeTable.TakeBackEvents(transaction, host.TenantKey, suspended, host.Name, token);
-									 await transaction.Command(@"delete from failed_resume where tenant_id = @tenant and root_id = @root", (@"tenant", host.TenantKey), (@"root", tree.Root)).Execute(token);
+										  await TreeTable.Update(transaction, host.TenantKey, suspended, token);
+										  await TreeTable.TakeBackEvents(transaction, host.TenantKey, suspended, host.Name, token);
+										  await transaction.Command(sql: @"delete from failed_resume where tenant_id = @tenant and root_id = @root", (@"tenant", host.TenantKey), (@"root", tree.Root))
+														   .Execute(token);
 
-									 return suspended.ResumeAfter is { } resumeAfter
-										 ? () => LogResumeDelayed(logger, tree.Root, host.Name, suspended.QuickEnds, resumeAfter)
-										 : () => LogSuspended(logger, host.Name, tree.Root, idle);
-								 }, token);
+										  return suspended.ResumeAfter is { } resumeAfter
+											  ? () => LogResumeDelayed(logger, tree.Root, host.Name, suspended.QuickEnds, resumeAfter)
+											  : () => LogSuspended(logger, host.Name, tree.Root, idle);
+									  }, token);
 
 	/// <summary>
 	///     The host claimed the tree and could not resume it. Another host may try. A tree of which nothing is kept, as
 	///     the host says, cannot be resumed by any host: it is forgotten, unless a lost host may still have it in memory.
 	/// </summary>
-	public Task ResumeFailed(MachineHost host, string rootScxmlSessionId, bool nothingKept, CancellationToken token) =>
+	public Task ResumeFailed(MachineHost host,
+							 string rootScxmlSessionId,
+							 bool nothingKept,
+							 CancellationToken token) =>
 		Change(
 			host, rootScxmlSessionId, async (transaction, tree) =>
-								 {
-									 if (nothingKept && tree.LostOwner is null)
-									 {
-										 await transaction.Command(@"delete from tree where tenant_id = @tenant and root_id = @root", (@"tenant", host.TenantKey), (@"root", tree.Root)).Execute(token);
+									  {
+										  if (nothingKept && tree.LostOwner is null)
+										  {
+											  await transaction.Command(sql: @"delete from tree where tenant_id = @tenant and root_id = @root", (@"tenant", host.TenantKey), (@"root", tree.Root))
+															   .Execute(token);
 
-										 return () => LogForgotten(logger, tree.Root, host.Name);
-									 }
+											  return () => LogForgotten(logger, tree.Root, host.Name);
+										  }
 
-									 var failed = tree.ResumeFailed();
+										  var failed = tree.ResumeFailed();
 
-									 await TreeTable.Update(transaction, host.TenantKey, failed, token);
-									 await TreeTable.TakeBackEvents(transaction, host.TenantKey, failed, keptBy: null, token);
-									 await transaction.Command(
-										 @"insert into failed_resume (tenant_id, root_id, host, failed_at) values (@tenant, @root, @host, @now)
+										  await TreeTable.Update(transaction, host.TenantKey, failed, token);
+										  await TreeTable.TakeBackEvents(transaction, host.TenantKey, failed, keptBy: null, token);
+										  await transaction.Command(
+															   sql: @"insert into failed_resume (tenant_id, root_id, host, failed_at) values (@tenant, @root, @host, @now)
 										   on conflict (tenant_id, root_id, host) do update set failed_at = excluded.failed_at",
-										 (@"tenant", host.TenantKey), (@"root", tree.Root), (@"host", host.Name), (@"now", timeProvider.GetUtcNow())).Execute(token);
+															   (@"tenant", host.TenantKey), (@"root", tree.Root), (@"host", host.Name), (@"now", timeProvider.GetUtcNow()))
+														   .Execute(token);
 
-									 return () => LogResumeFailed(logger, tree.Root, host.Name, nothingKept);
-								 }, token);
+										  return () => LogResumeFailed(logger, tree.Root, host.Name, nothingKept);
+									  }, token);
 
 	/// <summary>Changes the tree when it is registered at the host.</summary>
 	/// <param name="host">The host that tells what happened.</param>
@@ -269,10 +282,12 @@ internal sealed partial class MachineDirectory(NpgsqlDataSource dataSource, Host
 											CancellationToken token)
 	{
 		await transaction.Command(
-			@"insert into machine (tenant_id, session_id, root_id) values (@tenant, @session, @root) on conflict do nothing",
-			(@"tenant", host.TenantKey), (@"session", scxmlSessionId), (@"root", tree.Root)).Execute(token);
+							 sql: @"insert into machine (tenant_id, session_id, root_id) values (@tenant, @session, @root) on conflict do nothing",
+							 (@"tenant", host.TenantKey), (@"session", scxmlSessionId), (@"root", tree.Root))
+						 .Execute(token);
 
-		var root = await transaction.Command(@"select root_id from machine where tenant_id = @tenant and session_id = @session", (@"tenant", host.TenantKey), (@"session", scxmlSessionId)).Scalar(token);
+		var root = await transaction.Command(sql: @"select root_id from machine where tenant_id = @tenant and session_id = @session", (@"tenant", host.TenantKey), (@"session", scxmlSessionId))
+									.Scalar(token);
 
 		if (!tree.Root.Equals(root))
 		{
@@ -292,29 +307,44 @@ internal sealed partial class MachineDirectory(NpgsqlDataSource dataSource, Host
 	}
 
 	[LoggerMessage(EventId = 36101, Level = LogLevel.Information, Message = "The host {Host} of the tenant {Tenant} started; it takes events at {Addresses}.")]
-	private static partial void LogStarted(ILogger logger, string host, string? tenant, string addresses);
+	private static partial void LogStarted(ILogger logger,
+										   string host,
+										   string? tenant,
+										   string addresses);
 
 	[LoggerMessage(EventId = 36102, Level = LogLevel.Debug, Message = "The host {Host} claimed the tree {RootScxmlSessionId}.")]
 	private static partial void LogClaimed(ILogger logger, string host, string rootScxmlSessionId);
 
 	[LoggerMessage(EventId = 36103, Level = LogLevel.Warning, Message = "The host {Host} claimed the tree {RootScxmlSessionId} of the lost host {LostHost}.")]
-	private static partial void LogClaimedFromLostHost(ILogger logger, string host, string rootScxmlSessionId, string lostHost);
+	private static partial void LogClaimedFromLostHost(ILogger logger,
+													   string host,
+													   string rootScxmlSessionId,
+													   string lostHost);
 
 	[LoggerMessage(EventId = 36104, Level = LogLevel.Information, Message = "The host {Host} may not have the state machine {ScxmlSessionId}: {Refusal}, the owner is {Owner}.")]
 	private static partial void LogRefused(ILogger logger,
-												string host,
-												string scxmlSessionId,
-												string refusal,
-												string? owner);
+										   string host,
+										   string scxmlSessionId,
+										   string refusal,
+										   string? owner);
 
 	[LoggerMessage(EventId = 36105, Level = LogLevel.Information, Message = "What the host {Host} tells about the state machine {ScxmlSessionId} is ignored: the owner is {Owner}.")]
-	private static partial void LogIgnored(ILogger logger, string host, string scxmlSessionId, string? owner);
+	private static partial void LogIgnored(ILogger logger,
+										   string host,
+										   string scxmlSessionId,
+										   string? owner);
 
 	[LoggerMessage(EventId = 36106, Level = LogLevel.Debug, Message = "The state machine {ScxmlSessionId} of the tree {RootScxmlSessionId} ended in the host {Host}.")]
-	private static partial void LogEnded(ILogger logger, string host, string scxmlSessionId, string rootScxmlSessionId);
+	private static partial void LogEnded(ILogger logger,
+										 string host,
+										 string scxmlSessionId,
+										 string rootScxmlSessionId);
 
 	[LoggerMessage(EventId = 36107, Level = LogLevel.Debug, Message = "The host {Host} suspended the tree {RootScxmlSessionId}; idle: {Idle}.")]
-	private static partial void LogSuspended(ILogger logger, string host, string rootScxmlSessionId, bool idle);
+	private static partial void LogSuspended(ILogger logger,
+											 string host,
+											 string rootScxmlSessionId,
+											 bool idle);
 
 	[LoggerMessage(
 		EventId = 36108, Level = LogLevel.Warning,
@@ -329,7 +359,10 @@ internal sealed partial class MachineDirectory(NpgsqlDataSource dataSource, Host
 	private static partial void LogForgotten(ILogger logger, string rootScxmlSessionId, string host);
 
 	[LoggerMessage(EventId = 36110, Level = LogLevel.Warning, Message = "The tree {RootScxmlSessionId} could not be resumed by the host {Host}; the host found nothing kept: {NothingKept}.")]
-	private static partial void LogResumeFailed(ILogger logger, string rootScxmlSessionId, string host, bool nothingKept);
+	private static partial void LogResumeFailed(ILogger logger,
+												string rootScxmlSessionId,
+												string host,
+												bool nothingKept);
 
 	[LoggerMessage(EventId = 36111, Level = LogLevel.Warning, Message = "The database does not take that the host {Host} was heard: no host counts as lost for {Seconds} seconds.")]
 	private static partial void LogNotHeard(ILogger logger, string host, double seconds);

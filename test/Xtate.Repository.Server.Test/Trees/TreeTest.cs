@@ -28,7 +28,7 @@ public class TreeTest
 	[TestMethod]
 	public void OwnerThatWasNotHeard_IsLost()
 	{
-		var tree = new Tree("root", Guid.Empty).ClaimedBy(host: "a", Now);
+		var tree = new Tree(Root: "root", Guid.Empty).ClaimedBy(host: "a", Now);
 
 		Assert.IsFalse(tree.IsFreeFor(host: "b", Now, Now - TimeSpan.FromTicks(1)));
 		Assert.IsTrue(tree.IsFreeFor(host: "b", Now, Now));
@@ -38,7 +38,7 @@ public class TreeTest
 	[TestMethod]
 	public void RepeatedClaim_KeepsTheLostOwner()
 	{
-		var tree = new Tree("root", Guid.Empty).ClaimedBy(host: "a", Now).ClaimedBy(host: "b", Now).ClaimedBy(host: "b", Now);
+		var tree = new Tree(Root: "root", Guid.Empty).ClaimedBy(host: "a", Now).ClaimedBy(host: "b", Now).ClaimedBy(host: "b", Now);
 
 		Assert.AreEqual(expected: "a", tree.ResumeFailed().Owner);
 	}
@@ -46,7 +46,7 @@ public class TreeTest
 	[TestMethod]
 	public void QuickEnds_DelayTheResumeMoreEachTime_UpToFiveMinutes()
 	{
-		var tree = new Tree("root", Guid.Empty);
+		var tree = new Tree(Root: "root", Guid.Empty);
 		double?[] expected = [null, 1, 2, 4, 8, 16, 32, 64, 128, 256, 300, 300];
 
 		foreach (var seconds in expected)

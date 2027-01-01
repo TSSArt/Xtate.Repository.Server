@@ -42,7 +42,10 @@ internal sealed class TestClock(DateTimeOffset start) : FakeTimeProvider(start)
 		return started.Task;
 	}
 
-	public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+	public override ITimer CreateTimer(TimerCallback callback,
+									   object? state,
+									   TimeSpan dueTime,
+									   TimeSpan period)
 	{
 		var timer = base.CreateTimer(callback, state, dueTime, period);
 

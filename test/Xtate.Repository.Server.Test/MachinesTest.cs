@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System;
+using System.Collections;
 using System.Linq;
 using System.Net;
 using System.Threading;
@@ -39,7 +40,7 @@ public class MachinesTest
 		{
 			Assert.IsNotNull(refusal);
 			Assert.AreEqual(RefusalKinds.AnotherHost, refusal.Kind);
-			CollectionAssert.AreEqual(new[] { "http://a.test/", "net.pipe://localhost/a" }, (System.Collections.ICollection)refusal.Addresses);
+			CollectionAssert.AreEqual(new[] { "http://a.test/", "net.pipe://localhost/a" }, (ICollection)refusal.Addresses);
 		}
 
 		Assert.AreEqual(expected: "root", await server.A.FindRoot("child"));
@@ -56,17 +57,17 @@ public class MachinesTest
 		await using var server = await TestServer.Start();
 		var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
 
-		Assert.IsFalse(await server.A.ClaimKnown("root", first));
-		Assert.IsFalse(await server.A.ClaimKnown("root", first));
-		Assert.IsTrue(await server.A.ClaimKnown("root", second));
-		Assert.IsTrue(await server.A.ClaimKnown("root", second));
-		Assert.IsTrue(await server.A.ClaimKnown("root", Guid.NewGuid(), session: "child"));
+		Assert.IsFalse(await server.A.ClaimKnown(root: "root", first));
+		Assert.IsFalse(await server.A.ClaimKnown(root: "root", first));
+		Assert.IsTrue(await server.A.ClaimKnown(root: "root", second));
+		Assert.IsTrue(await server.A.ClaimKnown(root: "root", second));
+		Assert.IsTrue(await server.A.ClaimKnown(root: "root", Guid.NewGuid(), session: "child"));
 
-		await server.A.Suspend("root", idle: true);
-		Assert.IsTrue(await server.B.ClaimKnown("root", Guid.NewGuid()));
+		await server.A.Suspend(root: "root", idle: true);
+		Assert.IsTrue(await server.B.ClaimKnown(root: "root", Guid.NewGuid()));
 
 		await server.B.End("root");
-		Assert.IsFalse(await server.A.ClaimKnown("root", Guid.NewGuid()));
+		Assert.IsFalse(await server.A.ClaimKnown(root: "root", Guid.NewGuid()));
 	}
 
 	[TestMethod]
@@ -78,7 +79,7 @@ public class MachinesTest
 		{
 			var refusals = await Task.WhenAll(server.A.TryClaim("root" + i), server.B.TryClaim("root" + i));
 
-			Assert.IsTrue(refusals[0] is null ^ refusals[1] is null, "Exactly one host has the tree.");
+			Assert.IsTrue(refusals[0] is null ^ refusals[1] is null, message: "Exactly one host has the tree.");
 		}
 	}
 
@@ -113,13 +114,13 @@ public class MachinesTest
 		await server.A.Claim("root");
 		await server.A.Suspend(root: "root", idle: false);
 
-		CollectionAssert.AreEqual(new[] { "root" }, (System.Collections.ICollection)(await server.B.Work()).UnfinishedTrees);
+		CollectionAssert.AreEqual(new[] { "root" }, (ICollection)(await server.B.Work()).UnfinishedTrees);
 		Assert.IsEmpty((await server.A.Work()).UnfinishedTrees);
 		Assert.IsEmpty((await server.B.Work(offered: ["root"])).UnfinishedTrees);
 
 		// The host does not name the tree: the answer did not arrive.
 		await server.B.Work(maxTrees: 0);
-		CollectionAssert.AreEqual(new[] { "root" }, (System.Collections.ICollection)(await server.A.Work()).UnfinishedTrees);
+		CollectionAssert.AreEqual(new[] { "root" }, (ICollection)(await server.A.Work()).UnfinishedTrees);
 	}
 
 	[TestMethod]
@@ -132,23 +133,23 @@ public class MachinesTest
 
 		server.LoseHosts();
 
-		CollectionAssert.AreEqual(new[] { "root" }, (System.Collections.ICollection)(await server.B.Work()).UnfinishedTrees);
+		CollectionAssert.AreEqual(new[] { "root" }, (ICollection)(await server.B.Work()).UnfinishedTrees);
 		await server.B.Claim("root");
 
 		// The old copy is refused everything, and what it tells changes nothing.
 		Assert.AreEqual(RefusalKinds.AnotherHost, (await server.A.TryConfirm("root"))?.Kind);
 		await server.A.End("root");
 		await server.A.Suspend(root: "root", idle: true);
-		await server.A.FailResume("root", nothingKept: true);
+		await server.A.FailResume(root: "root", nothingKept: true);
 
-		CollectionAssert.AreEqual(new[] { "root" }, (System.Collections.ICollection)(await server.A.Work(trees: ["root"])).LostTrees);
+		CollectionAssert.AreEqual(new[] { "root" }, (ICollection)(await server.A.Work(trees: ["root"])).LostTrees);
 		Assert.IsEmpty((await server.A.Work(leaving: ["root"])).LostTrees);
 		Assert.IsNull(await server.B.TryConfirm("root"));
 
 		// The tree is not offered to a host that still has its old copy.
 		await server.B.Suspend(root: "root", idle: false);
 		Assert.IsEmpty((await server.A.Work(leaving: ["root"])).UnfinishedTrees);
-		CollectionAssert.AreEqual(new[] { "root" }, (System.Collections.ICollection)(await server.A.Work()).UnfinishedTrees);
+		CollectionAssert.AreEqual(new[] { "root" }, (ICollection)(await server.A.Work()).UnfinishedTrees);
 	}
 
 	[TestMethod]
@@ -221,7 +222,7 @@ public class MachinesTest
 		await server.A.Start();
 
 		Assert.IsEmpty((await server.B.Work()).UnfinishedTrees);
-		CollectionAssert.AreEqual(new[] { "root" }, (System.Collections.ICollection)(await server.A.Work()).UnfinishedTrees);
+		CollectionAssert.AreEqual(new[] { "root" }, (ICollection)(await server.A.Work()).UnfinishedTrees);
 		Assert.IsEmpty((await server.A.Work(offered: ["root"])).UnfinishedTrees);
 		await server.A.Claim("root");
 	}
@@ -237,9 +238,9 @@ public class MachinesTest
 
 		Assert.IsEmpty((await server.A.Work()).UnfinishedTrees);
 		await server.A.Start();
-		CollectionAssert.AreEqual(new[] { "root" }, (System.Collections.ICollection)(await server.A.Work()).UnfinishedTrees);
+		CollectionAssert.AreEqual(new[] { "root" }, (ICollection)(await server.A.Work()).UnfinishedTrees);
 		await server.A.Work(maxTrees: 0);
-		CollectionAssert.AreEqual(new[] { "root" }, (System.Collections.ICollection)(await server.B.Work()).UnfinishedTrees);
+		CollectionAssert.AreEqual(new[] { "root" }, (ICollection)(await server.B.Work()).UnfinishedTrees);
 	}
 
 	[TestMethod]
@@ -251,11 +252,11 @@ public class MachinesTest
 		await server.A.Claim("root");
 		await server.A.FailResume("root");
 
-		server.Clock.Advance(System.TimeSpan.FromSeconds(299));
+		server.Clock.Advance(TimeSpan.FromSeconds(299));
 		Assert.IsEmpty((await server.A.Work()).UnfinishedTrees);
 
-		server.Clock.Advance(System.TimeSpan.FromSeconds(1));
-		CollectionAssert.AreEqual(new[] { "root" }, (System.Collections.ICollection)(await server.A.Work()).UnfinishedTrees);
+		server.Clock.Advance(TimeSpan.FromSeconds(1));
+		CollectionAssert.AreEqual(new[] { "root" }, (ICollection)(await server.A.Work()).UnfinishedTrees);
 	}
 
 	[TestMethod]
@@ -268,7 +269,7 @@ public class MachinesTest
 
 		// The answer did not arrive: the host claims the tree again.
 		await server.B.Claim("root");
-		await server.B.FailResume("root", nothingKept: true);
+		await server.B.FailResume(root: "root", nothingKept: true);
 
 		Assert.IsEmpty((await server.A.Work(trees: ["root"])).LostTrees);
 		Assert.IsNull(await server.A.TryConfirm("root"));
@@ -280,7 +281,7 @@ public class MachinesTest
 		await using var server = await TestServer.Start();
 		await server.A.Claim("root");
 		await server.A.Claim(root: "root", session: "child");
-		await server.A.FailResume("root", nothingKept: true);
+		await server.A.FailResume(root: "root", nothingKept: true);
 
 		Assert.IsNull(await server.B.FindRoot("child"));
 		Assert.AreEqual(expected: 0, await server.Count("machine"));
@@ -298,8 +299,8 @@ public class MachinesTest
 		}
 
 		Assert.IsEmpty((await server.B.Work()).UnfinishedTrees);
-		server.Clock.Advance(System.TimeSpan.FromSeconds(1));
-		CollectionAssert.AreEqual(new[] { "root" }, (System.Collections.ICollection)(await server.B.Work()).UnfinishedTrees);
+		server.Clock.Advance(TimeSpan.FromSeconds(1));
+		CollectionAssert.AreEqual(new[] { "root" }, (ICollection)(await server.B.Work()).UnfinishedTrees);
 	}
 
 	[TestMethod]
@@ -357,7 +358,7 @@ public class MachinesTest
 		Assert.IsNull(await server.A.TryConfirm("root"));
 
 		var refusal = await server.B.TryConfirm("root");
-		CollectionAssert.Contains(refusal!.Addresses.ToArray(), "http://a.test/");
+		CollectionAssert.Contains(refusal!.Addresses.ToArray(), element: "http://a.test/");
 		Assert.IsNotNull(await server.Other.TryConfirm("root"));
 		Assert.IsNotNull(await server.A.TryConfirm("unknown"));
 

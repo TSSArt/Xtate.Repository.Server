@@ -22,4 +22,8 @@ namespace Xtate.Repository.Server;
 /// <param name="SendId">The id by which the state machine cancels it, if any.</param>
 /// <param name="FireOn">When it is due.</param>
 /// <param name="Data">The event, in a form only the hosts read.</param>
-internal sealed record DelayedEventBody(Guid Id, string? SendId, DateTimeOffset FireOn, byte[] Data);
+internal sealed record DelayedEventBody(
+	Guid Id,
+	string? SendId,
+	DateTimeOffset FireOn,
+	byte[] Data);

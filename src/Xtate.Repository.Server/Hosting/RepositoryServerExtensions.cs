@@ -46,7 +46,8 @@ public static class RepositoryServerExtensions
 		}
 
 		services.TryAddSingleton(TimeProvider.System);
-		services.AddSingleton(provider => new AccessQuestion(onBearer, provider.GetRequiredService<HostSilence>(), provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ILogger<AccessQuestion>>()));
+		services.AddSingleton(provider => new AccessQuestion(
+								  onBearer, provider.GetRequiredService<HostSilence>(), provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ILogger<AccessQuestion>>()));
 		services.AddSingleton<RepositoryDatabase>();
 		services.AddSingleton<HostSilence>();
 		services.AddSingleton<MachineDirectory>();

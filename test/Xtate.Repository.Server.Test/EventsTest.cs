@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System;
+using System.Net;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -161,7 +162,7 @@ public class EventsTest
 
 		Assert.HasCount(expected: 3, (await server.A.Work(trees: ["root"])).DueEvents);
 		await server.A.Cancel(session: "root", sendId: "s1");
-		Assert.AreEqual(canceled.Id, Assert.ContainsSingle((await server.A.Work(trees: ["root"], events: [canceled.Id])).CanceledEvents));
+		Assert.AreEqual(canceled.Id, Assert.ContainsSingle((await server.A.Work(["root"], events: [canceled.Id])).CanceledEvents));
 
 		await server.A.Cancel(session: "root", sendId: null);
 		Assert.AreEqual(expected: 0, await server.Count("delayed_event"));
@@ -185,7 +186,7 @@ public class EventsTest
 		await server.A.TakeOver(session: "root", EventAt(server.Clock.GetUtcNow() + TimeSpan.FromSeconds(3)));
 
 		var waits = server.Clock.NextTimer(HostWork.ReadInterval);
-		var work = server.A.Work(trees: ["root"], waitMs: 10_000);
+		var work = server.A.Work(["root"], waitMs: 10_000);
 
 		// The server looks once a second and finds nothing until the third one has passed.
 		for (var second = 1; second <= 3; second++)
@@ -213,6 +214,6 @@ public class EventsTest
 		await Task.WhenAny(arrived.Task, work).WaitAsync(Patience);
 		await server.App.StopAsync().WaitAsync(Patience);
 
-		Assert.AreEqual(System.Net.HttpStatusCode.ServiceUnavailable, await work.WaitAsync(Patience));
+		Assert.AreEqual(HttpStatusCode.ServiceUnavailable, await work.WaitAsync(Patience));
 	}
 }

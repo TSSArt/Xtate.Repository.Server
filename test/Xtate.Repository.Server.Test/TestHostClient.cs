@@ -33,12 +33,12 @@ internal sealed class TestHostClient(HttpClient client) : IDisposable
 
 #endregion
 
-	public Task Start() => Done("/host/start", new { });
+	public Task Start() => Done(path: "/host/start", new { });
 
 	/// <summary>Claims the tree, or a machine of it, and fails the test when that is refused.</summary>
 	public async Task Claim(string root, string? session = null) => Assert.IsNull(await TryClaim(root, session));
 
-	public Task<RefusalBody?> TryClaim(string root, string? session = null) => Post("/machines/claim", new ClaimBody(root, session ?? root, Guid.NewGuid()));
+	public Task<RefusalBody?> TryClaim(string root, string? session = null) => Post(path: "/machines/claim", new ClaimBody(root, session ?? root, Guid.NewGuid()));
 
 	/// <summary>Claims the tree, or a machine of it, and returns whether the tree was known before.</summary>
 	public async Task<bool> ClaimKnown(string root, Guid claimId, string? session = null)
@@ -59,22 +59,22 @@ internal sealed class TestHostClient(HttpClient client) : IDisposable
 		return (await response.Content.ReadFromJsonAsync<RootBody>())!.RootScxmlSessionId;
 	}
 
-	public Task<RefusalBody?> TryFindRoot(string session) => Post("/machines/root", new SessionBody(session));
+	public Task<RefusalBody?> TryFindRoot(string session) => Post(path: "/machines/root", new SessionBody(session));
 
-	public Task End(string session) => Done("/machines/ended", new SessionBody(session));
+	public Task End(string session) => Done(path: "/machines/ended", new SessionBody(session));
 
-	public Task Suspend(string root, bool idle) => Done("/trees/suspended", new SuspendedBody(root, idle));
+	public Task Suspend(string root, bool idle) => Done(path: "/trees/suspended", new SuspendedBody(root, idle));
 
-	public Task FailResume(string root, bool nothingKept = false) => Done("/trees/resume-failed", new ResumeFailedBody(root, nothingKept));
+	public Task FailResume(string root, bool nothingKept = false) => Done(path: "/trees/resume-failed", new ResumeFailedBody(root, nothingKept));
 
-	public Task<RefusalBody?> TakeOver(string session, params DelayedEventBody[] events) => Post("/events", new TakeOverBody(session, events));
+	public Task<RefusalBody?> TakeOver(string session, params DelayedEventBody[] events) => Post(path: "/events", new TakeOverBody(session, events));
 
-	public Task Cancel(string session, string? sendId) => Done("/events/cancel", new CancelBody(session, sendId));
+	public Task Cancel(string session, string? sendId) => Done(path: "/events/cancel", new CancelBody(session, sendId));
 
-	public Task Complete(Guid id) => Done("/events/complete", new CompleteBody(id));
+	public Task Complete(Guid id) => Done(path: "/events/complete", new CompleteBody(id));
 
 	/// <summary>Asks as the persistence server does with the key of the host.</summary>
-	public Task<RefusalBody?> TryConfirm(string session) => Post("/machines/confirm", new SessionBody(session));
+	public Task<RefusalBody?> TryConfirm(string session) => Post(path: "/machines/confirm", new SessionBody(session));
 
 	public async Task<HostBody> TellHost() => (await client.GetFromJsonAsync<HostBody>("/host"))!;
 

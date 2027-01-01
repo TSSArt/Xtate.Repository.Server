@@ -24,15 +24,19 @@ namespace Xtate.Repository.Server;
 ///     Finds what a host has to do. The host tells each time what it has, so nothing is lost with an answer that did
 ///     not arrive: what the host does not name it does not have.
 /// </summary>
-internal sealed partial class HostWork(NpgsqlDataSource dataSource, HostSilence silence, TimeProvider timeProvider, ILogger<HostWork> logger)
+internal sealed partial class HostWork(
+	NpgsqlDataSource dataSource,
+	HostSilence silence,
+	TimeProvider timeProvider,
+	ILogger<HostWork> logger)
 {
+	/// <summary>The most trees, and the most events, of one answer.</summary>
+	private const int MaxCount = 100;
+
 	/// <summary>
 	///     How often the tables are read while a host waits: a delayed event of a suspended tree may be late by this.
 	/// </summary>
 	public static readonly TimeSpan ReadInterval = TimeSpan.FromSeconds(1);
-
-	/// <summary>The most trees, and the most events, of one answer.</summary>
-	private const int MaxCount = 100;
 
 	/// <summary>Waits until there is something to do, at most <see cref="WorkRequestBody.WaitMs" />.</summary>
 	public async Task<WorkBody> Wait(MachineHost host, WorkRequestBody request, CancellationToken token)
@@ -71,19 +75,22 @@ internal sealed partial class HostWork(NpgsqlDataSource dataSource, HostSilence 
 		await using var transaction = await connection.BeginTransactionAsync(token);
 
 		await transaction.Command(
-			@"update tree set offered_to = null where tenant_id = @tenant and offered_to = @host and root_id <> all(@offered)",
-			(@"tenant", host.TenantKey), (@"host", host.Name), (@"offered", request.OfferedTrees)).Execute(token);
+							 sql: @"update tree set offered_to = null where tenant_id = @tenant and offered_to = @host and root_id <> all(@offered)",
+							 (@"tenant", host.TenantKey), (@"host", host.Name), (@"offered", request.OfferedTrees))
+						 .Execute(token);
 
 		await transaction.Command(
-			@"update delayed_event set given_to = null where tenant_id = @tenant and given_to = @host and id <> all(@events)",
-			(@"tenant", host.TenantKey), (@"host", host.Name), (@"events", request.Events)).Execute(token);
+							 sql: @"update delayed_event set given_to = null where tenant_id = @tenant and given_to = @host and id <> all(@events)",
+							 (@"tenant", host.TenantKey), (@"host", host.Name), (@"events", request.Events))
+						 .Execute(token);
 
 		await transaction.Command(
-			@"update delayed_event e set given_to = null from machine m
+							 sql: @"update delayed_event e set given_to = null from machine m
 			  join tree t on t.tenant_id = m.tenant_id and t.root_id = m.root_id
 			  join host h on h.tenant_id = t.tenant_id and h.name = t.owner and h.heard_at > @lost
 			  where e.tenant_id = @tenant and e.given_to = @host and m.tenant_id = e.tenant_id and m.session_id = e.session_id and t.owner <> @host",
-			(@"tenant", host.TenantKey), (@"host", host.Name), (@"lost", silence.LostBefore)).Execute(token);
+							 (@"tenant", host.TenantKey), (@"host", host.Name), (@"lost", silence.LostBefore))
+						 .Execute(token);
 
 		await transaction.CommitAsync(token);
 	}
@@ -97,12 +104,16 @@ internal sealed partial class HostWork(NpgsqlDataSource dataSource, HostSilence 
 		await using var transaction = await connection.BeginTransactionAsync(token);
 
 		var lostTrees = await transaction.Command(
-			@"select known.id from unnest(@trees) known (id) where not exists (select from tree where tenant_id = @tenant and root_id = known.id and owner = @host)",
-			(@"tenant", host.TenantKey), (@"host", host.Name), (@"trees", request.Trees)).Read(static reader => reader.GetString(0), token);
+											 sql:
+											 @"select known.id from unnest(@trees) known (id) where not exists (select from tree where tenant_id = @tenant and root_id = known.id and owner = @host)",
+											 (@"tenant", host.TenantKey), (@"host", host.Name), (@"trees", request.Trees))
+										 .Read(static reader => reader.GetString(0), token);
 
 		var canceledEvents = await transaction.Command(
-			@"select known.id from unnest(@events) known (id) where not exists (select from delayed_event where tenant_id = @tenant and id = known.id and given_to = @host)",
-			(@"tenant", host.TenantKey), (@"host", host.Name), (@"events", request.Events)).Read(static reader => reader.GetGuid(0), token);
+												  sql:
+												  @"select known.id from unnest(@events) known (id) where not exists (select from delayed_event where tenant_id = @tenant and id = known.id and given_to = @host)",
+												  (@"tenant", host.TenantKey), (@"host", host.Name), (@"events", request.Events))
+											  .Read(static reader => reader.GetGuid(0), token);
 
 		string[] known = [.. request.Trees, .. request.LeavingTrees, .. request.OfferedTrees];
 		var maxTrees = Math.Min(request.MaxTrees, MaxCount);
@@ -130,8 +141,9 @@ internal sealed partial class HostWork(NpgsqlDataSource dataSource, HostSilence 
 												   int count,
 												   CancellationToken token) =>
 		transaction.Command(
-			@"select root_id from tree where tenant_id = @tenant and owner = @host and root_id <> all(@known) order by claimed_at limit @count",
-			(@"tenant", host.TenantKey), (@"host", host.Name), (@"known", known), (@"count", count)).Read(static reader => reader.GetString(0), token);
+					   sql: @"select root_id from tree where tenant_id = @tenant and owner = @host and root_id <> all(@known) order by claimed_at limit @count",
+					   (@"tenant", host.TenantKey), (@"host", host.Name), (@"known", known), (@"count", count))
+				   .Read(static reader => reader.GetString(0), token);
 
 	/// <summary>
 	///     The unfinished trees that are in no host, and those of lost hosts. Each one is offered to one host at a time,
@@ -145,7 +157,7 @@ internal sealed partial class HostWork(NpgsqlDataSource dataSource, HostSilence 
 												 DateTimeOffset lostBefore,
 												 CancellationToken token) =>
 		transaction.Command(
-			@"with alive as (select name from host where tenant_id = @tenant and heard_at > @lost),
+					   sql: @"with alive as (select name from host where tenant_id = @tenant and heard_at > @lost),
 				   free as materialized (select t.root_id from tree t
 							where t.tenant_id = @tenant
 							  and (t.owner is null and t.unfinished and (t.resume_after is null or t.resume_after <= @now)
@@ -155,7 +167,8 @@ internal sealed partial class HostWork(NpgsqlDataSource dataSource, HostSilence 
 							  and not exists (select from failed_resume f where f.tenant_id = t.tenant_id and f.root_id = t.root_id and f.host = @host and f.failed_at > @failed)
 							order by t.claimed_at limit @count for update of t skip locked)
 			  update tree t set offered_to = @host from free where t.tenant_id = @tenant and t.root_id = free.root_id returning t.root_id",
-			(@"tenant", host.TenantKey), (@"host", host.Name), (@"lost", lostBefore), (@"now", now), (@"failed", now - Tree.OfferAgainDelay), (@"known", known), (@"count", count)).Read(static reader => reader.GetString(0), token);
+					   (@"tenant", host.TenantKey), (@"host", host.Name), (@"lost", lostBefore), (@"now", now), (@"failed", now - Tree.OfferAgainDelay), (@"known", known), (@"count", count))
+				   .Read(static reader => reader.GetString(0), token);
 
 	/// <summary>
 	///     The events whose time has come, of the trees of this host and of those in no host. One that a lost host has is
@@ -168,7 +181,7 @@ internal sealed partial class HostWork(NpgsqlDataSource dataSource, HostSilence 
 													   DateTimeOffset lostBefore,
 													   CancellationToken token) =>
 		transaction.Command(
-			@"with alive as (select name from host where tenant_id = @tenant and heard_at > @lost),
+					   sql: @"with alive as (select name from host where tenant_id = @tenant and heard_at > @lost),
 				   due as materialized (select e.id from delayed_event e
 						   join machine m on m.tenant_id = e.tenant_id and m.session_id = e.session_id
 						   join tree t on t.tenant_id = m.tenant_id and t.root_id = m.root_id
@@ -180,8 +193,8 @@ internal sealed partial class HostWork(NpgsqlDataSource dataSource, HostSilence 
 												  where f.tenant_id = t.tenant_id and f.root_id = t.root_id and f.host = @host and f.failed_at > @failed))
 						   order by e.fire_on limit @count for share of t skip locked for update of e skip locked)
 			  update delayed_event e set given_to = @host from due where e.tenant_id = @tenant and e.id = due.id returning e.id, e.session_id, e.fire_on, e.data",
-			(@"tenant", host.TenantKey), (@"host", host.Name), (@"lost", lostBefore), (@"now", now), (@"failed", now - Tree.FailedHostDelay), (@"count", count)).Read(
-			static reader => new DueEventBody(reader.GetGuid(0), reader.GetString(1), reader.GetFieldValue<DateTimeOffset>(2), reader.GetFieldValue<byte[]>(3)), token);
+					   (@"tenant", host.TenantKey), (@"host", host.Name), (@"lost", lostBefore), (@"now", now), (@"failed", now - Tree.FailedHostDelay), (@"count", count))
+				   .Read(static reader => new DueEventBody(reader.GetGuid(0), reader.GetString(1), reader.GetFieldValue<DateTimeOffset>(2), reader.GetFieldValue<byte[]>(3)), token);
 
 	[LoggerMessage(
 		EventId = 36301, Level = LogLevel.Debug,

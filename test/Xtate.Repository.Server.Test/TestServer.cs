@@ -37,7 +37,11 @@ internal sealed class TestServer : IAsyncDisposable
 {
 	private readonly TestDatabase _database;
 
-	private TestServer(TestDatabase database, WebApplication app, TestAccess access, TestClock clock, TestLog log)
+	private TestServer(TestDatabase database,
+					   WebApplication app,
+					   TestAccess access,
+					   TestClock clock,
+					   TestLog log)
 	{
 		_database = database;
 		App = app;

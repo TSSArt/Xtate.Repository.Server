@@ -26,18 +26,22 @@ namespace Xtate.Repository.Server;
 /// <summary>
 ///     Asks the application who calls. Without a clear answer the request is refused.
 /// </summary>
-internal sealed partial class AccessQuestion(Func<BearerContext, Task> onBearer, HostSilence silence, TimeProvider timeProvider, ILogger<AccessQuestion> logger)
+internal sealed partial class AccessQuestion(
+	Func<BearerContext, Task> onBearer,
+	HostSilence silence,
+	TimeProvider timeProvider,
+	ILogger<AccessQuestion> logger)
 {
+	private const string BearerPrefix = @"Bearer ";
+
+	/// <summary>The header with the tenant the host says it works for.</summary>
+	private const string TenantIdHeader = @"tenant-id";
+
 	/// <summary>
 	///     How long the application has for its answer. Less than a host waits: otherwise the host gives the request up
 	///     first, and that it was there is not known.
 	/// </summary>
 	private static readonly TimeSpan AnswerTime = TimeSpan.FromSeconds(3);
-
-	private const string BearerPrefix = @"Bearer ";
-
-	/// <summary>The header with the tenant the host says it works for.</summary>
-	private const string TenantIdHeader = @"tenant-id";
 
 	// The b64token of RFC 6750, section 2.1.
 	private static readonly SearchValues<char> TokenCharacters = SearchValues.Create(@"+-./0123456789=ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz~");

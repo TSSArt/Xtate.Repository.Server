@@ -29,17 +29,21 @@ internal static class TreeTable
 	///     The host was heard. Written at most once a second, unless its addresses are others now: the update comes first
 	///     and alone, because an insert that finds the row locks and flushes it even when it changes nothing.
 	/// </summary>
-	public static async Task Hear(NpgsqlTransaction transaction, MachineHost host, DateTimeOffset now, CancellationToken token)
+	public static async Task Hear(NpgsqlTransaction transaction,
+								  MachineHost host,
+								  DateTimeOffset now,
+								  CancellationToken token)
 	{
 		(string, object?)[] parameters = [(@"tenant", host.TenantKey), (@"host", host.Name), (@"addresses", host.Addresses.ToArray()), (@"now", now)];
 
 		var count = await transaction.Command(
-			@"update host set heard_at = @now, addresses = @addresses
-			  where tenant_id = @tenant and name = @host and (heard_at < @now - interval '1 second' or addresses <> @addresses)", parameters).Execute(token);
+										 sql: @"update host set heard_at = @now, addresses = @addresses
+			  where tenant_id = @tenant and name = @host and (heard_at < @now - interval '1 second' or addresses <> @addresses)", parameters)
+									 .Execute(token);
 
 		if (count == 0)
 		{
-			await transaction.Command(@"insert into host (tenant_id, name, addresses, heard_at) values (@tenant, @host, @addresses, @now) on conflict do nothing", parameters).Execute(token);
+			await transaction.Command(sql: @"insert into host (tenant_id, name, addresses, heard_at) values (@tenant, @host, @addresses, @now) on conflict do nothing", parameters).Execute(token);
 		}
 	}
 
@@ -59,12 +63,13 @@ internal static class TreeTable
 						 };
 
 		var trees = await transaction.Command(
-			@"select root_id, added_by, owner, lost_owner, unfinished, claimed_at, quick_ends, resume_after from tree
+										 @"select root_id, added_by, owner, lost_owner, unfinished, claimed_at, quick_ends, resume_after from tree
 			  where tenant_id = @tenant and root_id = (select root_id from machine where tenant_id = @tenant and session_id = @session)" + lockClause,
-			(@"tenant", tenant), (@"session", scxmlSessionId)).Read(
-			static reader => new Tree(
-				reader.GetString(0), reader.GetGuid(1), reader.IsDBNull(2) ? null : reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3), reader.GetBoolean(4),
-				reader.GetFieldValue<DateTimeOffset?>(5), reader.GetInt32(6), reader.GetFieldValue<DateTimeOffset?>(7)), token);
+										 (@"tenant", tenant), (@"session", scxmlSessionId))
+									 .Read(
+										 static reader => new Tree(
+											 reader.GetString(0), reader.GetGuid(1), reader.IsDBNull(2) ? null : reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
+											 reader.GetBoolean(4), reader.GetFieldValue<DateTimeOffset?>(5), reader.GetInt32(6), reader.GetFieldValue<DateTimeOffset?>(7)), token);
 
 		return trees.SingleOrDefault();
 	}
@@ -79,38 +84,50 @@ internal static class TreeTable
 											 DateTimeOffset lostBefore,
 											 CancellationToken token)
 	{
-		var heardAt = await transaction.Command(@"select heard_at from host where tenant_id = @tenant and name = @owner", (@"tenant", host.TenantKey), (@"owner", tree.Owner))
+		var heardAt = await transaction.Command(sql: @"select heard_at from host where tenant_id = @tenant and name = @owner", (@"tenant", host.TenantKey), (@"owner", tree.Owner))
 									   .Read(static reader => reader.GetFieldValue<DateTimeOffset>(0), token);
 
 		return tree.IsFreeFor(host.Name, heardAt.Count > 0 ? heardAt[0] : null, lostBefore);
 	}
 
 	/// <summary>The addresses of the host as it was heard last; none for one that was never heard.</summary>
-	public static async Task<IReadOnlyList<string>> ReadAddresses(NpgsqlTransaction transaction, string tenant, string host, CancellationToken token)
+	public static async Task<IReadOnlyList<string>> ReadAddresses(NpgsqlTransaction transaction,
+																  string tenant,
+																  string host,
+																  CancellationToken token)
 	{
-		var addresses = await transaction.Command(@"select addresses from host where tenant_id = @tenant and name = @host", (@"tenant", tenant), (@"host", host))
+		var addresses = await transaction.Command(sql: @"select addresses from host where tenant_id = @tenant and name = @host", (@"tenant", tenant), (@"host", host))
 										 .Read(static reader => reader.GetFieldValue<string[]>(0), token);
 
 		return addresses.SingleOrDefault() ?? [];
 	}
 
 	/// <summary>Adds a tree of its root alone, unless the root, or a tree of it, is known.</summary>
-	public static async Task Add(NpgsqlTransaction transaction, string tenant, Tree tree, CancellationToken token)
+	public static async Task Add(NpgsqlTransaction transaction,
+								 string tenant,
+								 Tree tree,
+								 CancellationToken token)
 	{
 		await transaction.Command(
-			@"insert into tree (tenant_id, root_id, added_by, unfinished, quick_ends) values (@tenant, @root, @added, false, 0) on conflict do nothing", (@"tenant", tenant), (@"root", tree.Root),
-			(@"added", tree.AddedBy)).Execute(token);
+							 sql: @"insert into tree (tenant_id, root_id, added_by, unfinished, quick_ends) values (@tenant, @root, @added, false, 0) on conflict do nothing", (@"tenant", tenant),
+							 (@"root", tree.Root), (@"added", tree.AddedBy))
+						 .Execute(token);
 
-		await transaction.Command(@"insert into machine (tenant_id, session_id, root_id) values (@tenant, @root, @root) on conflict do nothing", (@"tenant", tenant), (@"root", tree.Root)).Execute(token);
+		await transaction.Command(sql: @"insert into machine (tenant_id, session_id, root_id) values (@tenant, @root, @root) on conflict do nothing", (@"tenant", tenant), (@"root", tree.Root))
+						 .Execute(token);
 	}
 
 	/// <summary>Writes who has the tree. Whoever was told to resume it was told so before the change.</summary>
-	public static Task Update(NpgsqlTransaction transaction, string tenant, Tree tree, CancellationToken token) =>
+	public static Task Update(NpgsqlTransaction transaction,
+							  string tenant,
+							  Tree tree,
+							  CancellationToken token) =>
 		transaction.Command(
-			@"update tree set owner = @owner, lost_owner = @lost, unfinished = @unfinished, claimed_at = @claimed, quick_ends = @ends, resume_after = @after, offered_to = null
+					   sql: @"update tree set owner = @owner, lost_owner = @lost, unfinished = @unfinished, claimed_at = @claimed, quick_ends = @ends, resume_after = @after, offered_to = null
 			  where tenant_id = @tenant and root_id = @root",
-			(@"tenant", tenant), (@"root", tree.Root), (@"owner", tree.Owner), (@"lost", tree.LostOwner), (@"unfinished", tree.Unfinished), (@"claimed", tree.ClaimedAt), (@"ends", tree.QuickEnds),
-			(@"after", tree.ResumeAfter)).Execute(token);
+					   (@"tenant", tenant), (@"root", tree.Root), (@"owner", tree.Owner), (@"lost", tree.LostOwner), (@"unfinished", tree.Unfinished), (@"claimed", tree.ClaimedAt),
+					   (@"ends", tree.QuickEnds), (@"after", tree.ResumeAfter))
+				   .Execute(token);
 
 	/// <summary>
 	///     The delayed events of the tree that <paramref name="keptBy" /> does not have are given again; without a host
@@ -122,8 +139,9 @@ internal static class TreeTable
 									  string? keptBy,
 									  CancellationToken token) =>
 		transaction.Command(
-			@"update delayed_event e set given_to = null from machine m
+					   sql: @"update delayed_event e set given_to = null from machine m
 			  where e.tenant_id = @tenant and e.given_to is not null and e.given_to is distinct from @kept
 				and m.tenant_id = e.tenant_id and m.session_id = e.session_id and m.root_id = @root",
-			(@"tenant", tenant), (@"root", tree.Root), (@"kept", (object?)keptBy ?? string.Empty)).Execute(token);
+					   (@"tenant", tenant), (@"root", tree.Root), (@"kept", (object?)keptBy ?? string.Empty))
+				   .Execute(token);
 }

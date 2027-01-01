@@ -82,8 +82,7 @@ internal sealed record Tree(
 	/// <param name="host">The name of the host that asks.</param>
 	/// <param name="ownerHeardAt">When the <see cref="Owner" /> was heard last; <c>null</c>: never.</param>
 	/// <param name="lostBefore">A host that was not heard after this time is lost: <see cref="HostSilence" />.</param>
-	public bool IsFreeFor(string host, DateTimeOffset? ownerHeardAt, DateTimeOffset lostBefore) =>
-		Owner is null || IsIn(host) || ownerHeardAt is not { } heardAt || heardAt <= lostBefore;
+	public bool IsFreeFor(string host, DateTimeOffset? ownerHeardAt, DateTimeOffset lostBefore) => Owner is null || IsIn(host) || ownerHeardAt is not { } heardAt || heardAt <= lostBefore;
 
 	/// <summary>
 	///     The tree is in <paramref name="host" /> from now on. A claim that is repeated, as when its answer was lost,

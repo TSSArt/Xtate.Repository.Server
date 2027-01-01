@@ -22,4 +22,8 @@ namespace Xtate.Repository.Server;
 /// <param name="ScxmlSessionId">The session of the state machine that sends it.</param>
 /// <param name="FireOn">When it was due.</param>
 /// <param name="Data">The event as it was handed over.</param>
-internal sealed record DueEventBody(Guid Id, string ScxmlSessionId, DateTimeOffset FireOn, byte[] Data);
+internal sealed record DueEventBody(
+	Guid Id,
+	string ScxmlSessionId,
+	DateTimeOffset FireOn,
+	byte[] Data);

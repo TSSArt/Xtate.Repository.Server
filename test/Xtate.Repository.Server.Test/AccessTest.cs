@@ -64,7 +64,7 @@ public class AccessTest
 		await using var server = await TestServer.Start();
 		using var stranger = server.CreateClient("key-of-nobody");
 
-		using var response = await stranger.PostAsync(requestUri: "/machines/claim", new StringContent("{", Encoding.UTF8, mediaType: "application/json"));
+		using var response = await stranger.PostAsync(requestUri: "/machines/claim", new StringContent(content: "{", Encoding.UTF8, mediaType: "application/json"));
 
 		Assert.AreEqual(HttpStatusCode.Unauthorized, response.StatusCode);
 	}
@@ -206,8 +206,9 @@ public class AccessTest
 
 		using var response = await client.PostAsync(
 			requestUri: "/repository/machines/claim",
-			new StringContent("{\"rootScxmlSessionId\":\"root\",\"scxmlSessionId\":\"root\",\"claimId\":\"0b9f2f0e-6d0c-4a53-9a55-0d5c2f6f1c11\"}", Encoding.UTF8, mediaType: "application/json"));
-		using var root = await client.PostAsync(requestUri: "/repository/machines/root", new StringContent("{\"scxmlSessionId\":\"root\"}", Encoding.UTF8, mediaType: "application/json"));
+			new StringContent(
+				content: "{\"rootScxmlSessionId\":\"root\",\"scxmlSessionId\":\"root\",\"claimId\":\"0b9f2f0e-6d0c-4a53-9a55-0d5c2f6f1c11\"}", Encoding.UTF8, mediaType: "application/json"));
+		using var root = await client.PostAsync(requestUri: "/repository/machines/root", new StringContent(content: "{\"scxmlSessionId\":\"root\"}", Encoding.UTF8, mediaType: "application/json"));
 
 		Assert.AreEqual(expected: "{\"known\":false}", await response.Content.ReadAsStringAsync());
 		Assert.AreEqual(expected: "{\"rootScxmlSessionId\":\"root\"}", await root.Content.ReadAsStringAsync());

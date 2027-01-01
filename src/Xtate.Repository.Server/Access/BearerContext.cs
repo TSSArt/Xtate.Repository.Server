@@ -22,7 +22,10 @@ namespace Xtate.Repository.Server;
 /// <summary>The question whose bearer token a request has.</summary>
 public sealed class BearerContext
 {
-	internal BearerContext(HttpContext httpContext, string? bearer, string? tenantId, CancellationToken token)
+	internal BearerContext(HttpContext httpContext,
+						   string? bearer,
+						   string? tenantId,
+						   CancellationToken token)
 	{
 		HttpContext = httpContext;
 		Bearer = bearer;
